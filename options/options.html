@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeadBridge Settings</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="page-header">
+      <div class="brand">
+        <img src="../icons/icon48.png" alt="LeadBridge" />
+        <div>
+          <h1>LeadBridge Settings</h1>
+          <p>Choose where leads are saved, configure ClickUp mapping, Outreach Templates, and AI.</p>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button id="openLeadsPageBtn" type="button" class="btn btn-secondary">
+          📊 Saved Leads &amp; CSV
+        </button>
+        <button id="saveAllBtn" class="btn btn-primary">Save Settings</button>
+      </div>
+    </header>
+
+    <div id="globalStatus" class="status-box hidden"></div>
+
+    <!-- STORAGE MODE -->
+    <section class="card">
+      <h2>Lead Storage Destination</h2>
+      <p class="hint">
+        Choose how the main extension widget saves extracted leads.
+      </p>
+      <div class="mode-cards">
+        <label class="mode-card" id="modeCardLocal">
+          <input type="radio" name="storageMode" value="local" id="modeLocalRadio" />
+          <div>
+            <strong>Store Locally (Browser Storage &amp; CSV)</strong>
+            <div class="mode-sub">
+              The main widget shows a single <strong>Save</strong> button and hides ClickUp custom fields. View, edit, and export CSV in the browser.
+            </div>
+          </div>
+        </label>
+        <label class="mode-card" id="modeCardClickUp">
+          <input type="radio" name="storageMode" value="clickup" id="modeClickUpRadio" />
+          <div>
+            <strong>Sync to ClickUp</strong>
+            <div class="mode-sub">
+              Shows your ClickUp List custom fields inside the extension widget and creates tasks + comments directly in ClickUp.
+            </div>
+          </div>
+        </label>
+      </div>
+    </section>
+
+    <!-- 1. CLICKUP CONNECTION -->
+    <section class="card" id="clickupConnectionSection">
+      <h2>1. ClickUp Connection &amp; Lead List</h2>
+      <p class="hint">
+        Get your Personal API Token in ClickUp: <strong>Avatar → Settings → Apps → API Token</strong>.
+      </p>
+
+      <div class="row">
+        <label class="field flex-1">
+          <span>ClickUp Personal API Token</span>
+          <input id="clickupToken" type="password" placeholder="pk_..." />
+        </label>
+        <div class="align-end">
+          <button id="toggleTokenBtn" type="button" class="btn btn-secondary">Show</button>
+          <button id="connectClickUpBtn" type="button" class="btn btn-primary">
+            Load Workspaces
+          </button>
+        </div>
+      </div>
+
+      <div class="grid-3" id="pickerGrid">
+        <label class="field">
+          <span>Workspace</span>
+          <select id="workspaceSelect"><option value="">— Load workspaces first —</option></select>
+        </label>
+        <label class="field">
+          <span>Space</span>
+          <select id="spaceSelect"><option value="">— Select workspace —</option></select>
+        </label>
+        <label class="field">
+          <span>List (Folder / Folderless)</span>
+          <select id="listSelect"><option value="">— Select space —</option></select>
+        </label>
+      </div>
+
+      <div class="row" style="margin-top: 10px;">
+        <label class="field flex-1">
+          <span>Selected List ID (or paste directly from ClickUp URL)</span>
+          <input id="clickupListId" type="text" placeholder="e.g. 901234567890" />
+        </label>
+        <label class="field flex-1">
+          <span>List Display Name</span>
+          <input id="clickupListName" type="text" placeholder="Leads List" />
+        </label>
+        <div class="align-end">
+          <button id="loadFieldsBtn" type="button" class="btn btn-secondary">
+            Fetch List Custom Fields
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. CUSTOM FIELD MAPPING -->
+    <section class="card" id="clickupMappingSection">
+      <div class="card-header-row">
+        <div>
+          <h2>2. Custom Field Mapping</h2>
+          <p class="hint">
+            Map extracted lead info to your ClickUp List's internal custom fields. Task Title is always set to <strong>Lead / Task Name</strong>.
+          </p>
+        </div>
+        <button id="autoMatchBtn" type="button" class="btn btn-secondary btn-sm">
+          Auto-Match by Name
+        </button>
+      </div>
+
+      <div id="mappingEmpty" class="muted">
+        Click <strong>Fetch List Custom Fields</strong> above to load your ClickUp List's fields.
+      </div>
+
+      <table id="mappingTable" class="mapping-table hidden">
+        <thead>
+          <tr>
+            <th>ClickUp Custom Field</th>
+            <th>Type</th>
+            <th>Fill From Lead Field</th>
+            <th>Default Value (if empty/unmapped)</th>
+          </tr>
+        </thead>
+        <tbody id="mappingBody"></tbody>
+      </table>
+    </section>
+
+    <!-- 3. SYNC PREFERENCES -->
+    <section class="card">
+      <h2>Preferences</h2>
+      <div class="checkbox-list">
+        <label class="check-item clickup-only-pref">
+          <input id="postNoteAsComment" type="checkbox" />
+          <span>Post the <strong>Custom Note / Comment</strong> field as a ClickUp Task Comment</span>
+        </label>
+        <label class="check-item clickup-only-pref">
+          <input id="includeSummaryInDescription" type="checkbox" />
+          <span>Include formatted lead summary in ClickUp Task Description</span>
+        </label>
+        <label class="check-item clickup-only-pref">
+          <input id="alsoSaveLocalOnSync" type="checkbox" />
+          <span>Also save a local browser copy (for CSV export) whenever submitting to ClickUp</span>
+        </label>
+        <label class="check-item">
+          <input id="checkDuplicatesOnScan" type="checkbox" />
+          <span>Check for duplicate Email / LinkedIn URL when scanning a page</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- 4. OUTREACH TEMPLATES -->
+    <section class="card">
+      <div class="card-header-row">
+        <div>
+          <h2>4. LinkedIn Outreach Templates</h2>
+          <p class="hint">
+            Available variables:
+            <code>{{firstName}}</code>, <code>{{lastName}}</code>, <code>{{fullName}}</code>,
+            <code>{{company}}</code>, <code>{{title}}</code>, <code>{{location}}</code>,
+            <code>{{email}}</code>, <code>{{linkedinUrl}}</code>, <code>{{websiteUrl}}</code>,
+            <code>{{senderName}}</code>
+          </p>
+        </div>
+        <button id="addTemplateBtn" type="button" class="btn btn-secondary btn-sm">
+          + Add Template
+        </button>
+      </div>
+      <label class="field" style="margin-bottom: 12px;">
+        <span>Your Name / Sign-off (fills <code>{{senderName}}</code> in templates &amp; AI drafts)</span>
+        <input id="senderName" type="text" placeholder="e.g. Alex" />
+      </label>
+      <div id="templatesContainer" class="templates-stack"></div>
+    </section>
+
+    <!-- 5. CHROME BUILT-IN AI -->
+    <section class="card">
+      <h2>5. Chrome Built-in AI &amp; Drafting Style</h2>
+      <div class="ai-status-bar">
+        <span>Chrome Built-in AI (Gemini Nano) Status:</span>
+        <strong id="aiDiagStatus">Checking...</strong>
+      </div>
+      <p class="hint" id="aiDiagHint"></p>
+
+      <label class="field">
+        <span>Default AI System Prompt (Style &amp; Guardrails)</span>
+        <textarea id="aiSystemPrompt" rows="3"></textarea>
+      </label>
+
+      <label class="field" style="margin-top: 10px;">
+        <span>Optional Fallback Gemini API Key (only used if Chrome Built-in AI is unavailable)</span>
+        <input id="geminiFallbackKey" type="password" placeholder="AIza... (optional)" />
+      </label>
+    </section>
+
+    <div class="footer-bar">
+      <button id="saveBottomBtn" class="btn btn-primary">Save All Settings</button>
+    </div>
+  </div>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>

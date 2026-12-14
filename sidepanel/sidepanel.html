@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeadBridge — Lead Extractor</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <img src="../icons/icon48.png" alt="LeadBridge" class="brand-icon" />
+        <div>
+          <div class="brand-title">LeadBridge</div>
+          <div id="sourceBadge" class="source-badge neutral">Ready to scan</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="openLeadsViewerBtn" class="btn btn-secondary btn-sm" title="Open Saved Leads &amp; CSV Table">
+          📊 CSV
+        </button>
+        <button id="rescanBtn" class="btn btn-secondary btn-sm" title="Scan active page">
+          ↻ Re-scan
+        </button>
+        <button id="openSettingsBtn" class="btn btn-icon" title="Settings">
+          ⚙
+        </button>
+      </div>
+    </header>
+
+    <div id="setupBanner" class="banner warning hidden">
+      <div>
+        <strong>ClickUp mode selected, not configured yet.</strong>
+        <div class="banner-sub">Add your ClickUp token &amp; List ID, or switch to Local mode in Settings.</div>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button id="bannerSettingsBtn" class="btn btn-primary btn-xs">Setup</button>
+        <button id="dismissSetupBtn" class="btn btn-secondary btn-xs" title="Dismiss">×</button>
+      </div>
+    </div>
+
+    <div id="tabChangedBanner" class="banner info hidden">
+      <span>Active page changed.</span>
+      <button id="bannerRescanBtn" class="btn btn-secondary btn-xs">Scan New Page</button>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="lead" role="tab">Lead</button>
+      <button class="tab" data-tab="draft" role="tab">Draft Message</button>
+      <button class="tab" data-tab="recent" role="tab">Saved (<span id="savedCountBadge">0</span>)</button>
+    </nav>
+
+    <!-- TAB 1: LEAD -->
+    <main id="tab-lead" class="tab-panel active">
+      <div id="duplicateBanner" class="banner danger hidden">
+        <div>
+          <strong>Possible duplicate found</strong>
+          <div id="duplicateDetails" class="banner-sub"></div>
+        </div>
+      </div>
+
+      <div id="emailsFoundBox" class="card hidden">
+        <div class="card-label-row">
+          <span class="field-label">Emails found on page</span>
+          <span id="emailsCount" class="muted-xs"></span>
+        </div>
+        <div id="emailChips" class="chip-list"></div>
+      </div>
+
+      <form id="leadForm" class="form-stack" autocomplete="off">
+        <div class="section-heading">Cross-Check Extracted Details</div>
+
+        <label class="field">
+          <span class="field-label">Lead / Task Name <span class="req">*</span></span>
+          <input id="f_fullName" type="text" placeholder="e.g. Jane Doe or Acme Corp" required />
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span class="field-label">Email</span>
+            <input id="f_email" type="email" placeholder="name@company.com" />
+          </label>
+          <label class="field">
+            <span class="field-label">Phone</span>
+            <input id="f_phone" type="text" placeholder="+1..." />
+          </label>
+        </div>
+
+        <div class="grid-2">
+          <label class="field">
+            <span class="field-label">Company / Site</span>
+            <input id="f_company" type="text" placeholder="Company name" />
+          </label>
+          <label class="field">
+            <span class="field-label">Role / Headline</span>
+            <input id="f_title" type="text" placeholder="Founder, VP Sales..." />
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="field-label">LinkedIn URL</span>
+          <input id="f_linkedinUrl" type="url" placeholder="https://www.linkedin.com/in/..." />
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span class="field-label">Website / Page URL</span>
+            <input id="f_websiteUrl" type="url" placeholder="https://..." />
+          </label>
+          <label class="field">
+            <span class="field-label">Location</span>
+            <input id="f_location" type="text" placeholder="City, Country" />
+          </label>
+        </div>
+
+        <details class="details-box">
+          <summary>Summary / About (optional)</summary>
+          <textarea id="f_about" rows="3" placeholder="Profile bio or page meta description..."></textarea>
+        </details>
+
+        <details id="extraFieldsBox" class="details-box">
+          <summary>Additional Scraped Fields (<span id="extraFieldsCount">0</span>)</summary>
+          <div class="form-stack" style="margin-top: 8px;">
+            <div class="grid-2">
+              <label class="field">
+                <span class="field-label">Followers / Connections</span>
+                <input id="f_followers" type="text" placeholder="e.g. 14,228 followers" />
+              </label>
+              <label class="field">
+                <span class="field-label">Connection Degree</span>
+                <input id="f_connectionDegree" type="text" placeholder="e.g. 2nd, 3rd" />
+              </label>
+            </div>
+            <div class="grid-2">
+              <label class="field">
+                <span class="field-label">Education / School</span>
+                <input id="f_education" type="text" placeholder="University..." />
+              </label>
+              <label class="field">
+                <span class="field-label">Website / CTA Label</span>
+                <input id="f_websiteLabel" type="text" placeholder="e.g. Book an appointment" />
+              </label>
+            </div>
+            <div class="grid-2">
+              <label class="field">
+                <span class="field-label">Last Post Date</span>
+                <input id="f_lastPostDate" type="text" placeholder="Loaded if scrolled (e.g. 2w)" />
+              </label>
+              <label class="field">
+                <span class="field-label">LinkedIn Member ID</span>
+                <input id="f_memberId" type="text" placeholder="ACoAA..." />
+              </label>
+            </div>
+            <div class="grid-2" style="grid-template-columns: 1fr 1fr 1fr;">
+              <label class="field">
+                <span class="field-label">Verified</span>
+                <input id="f_isVerified" type="text" placeholder="Yes / No" />
+              </label>
+              <label class="field">
+                <span class="field-label">Premium</span>
+                <input id="f_isPremium" type="text" placeholder="Yes / No" />
+              </label>
+              <label class="field">
+                <span class="field-label">Audio Name</span>
+                <input id="f_hasPronunciation" type="text" placeholder="Yes / No" />
+              </label>
+            </div>
+            <label class="field">
+              <span class="field-label">Volunteering Causes</span>
+              <input id="f_volunteering" type="text" placeholder="e.g. Education, Social Services" />
+            </label>
+            <label class="field">
+              <span class="field-label">All Emails</span>
+              <input id="f_allEmails" type="text" placeholder="Comma-separated emails" />
+            </label>
+            <label class="field">
+              <span class="field-label">Social Links</span>
+              <input id="f_socialLinks" type="text" placeholder="X, GitHub, YouTube..." />
+            </label>
+            <label class="field">
+              <span class="field-label">Experience Summary</span>
+              <textarea id="f_experienceSummary" rows="2" placeholder="Loaded when scrolled..."></textarea>
+            </label>
+            <label class="field">
+              <span class="field-label">Last Post Snippet</span>
+              <textarea id="f_lastPostSnippet" rows="2" placeholder="Loaded when Activity is scrolled..."></textarea>
+            </label>
+            <label class="field">
+              <span class="field-label">Profile Photo / OG Image URL</span>
+              <input id="f_profilePhotoUrl" type="url" placeholder="https://..." />
+            </label>
+            <label class="field">
+              <span class="field-label">Cover Photo URL</span>
+              <input id="f_coverPhotoUrl" type="url" placeholder="https://..." />
+            </label>
+            <label class="field">
+              <span class="field-label">Page Title</span>
+              <input id="f_pageTitle" type="text" />
+            </label>
+          </div>
+        </details>
+
+        <!-- ClickUp Custom Fields Cross-Check -->
+        <div id="clickupCustomFieldsSection" class="card hidden">
+          <div class="card-label-row">
+            <span class="section-heading" style="margin:0;">ClickUp List Custom Fields</span>
+            <span id="clickupListLabel" class="muted-xs"></span>
+          </div>
+          <div id="customFieldsContainer" class="custom-fields-stack"></div>
+        </div>
+
+        <!-- Custom Note / Task Comment -->
+        <label class="field">
+          <div class="card-label-row">
+            <span class="field-label">Custom Note / Comment</span>
+            <span id="noteHint" class="muted-xs">Saved with lead</span>
+          </div>
+          <textarea
+            id="f_note"
+            rows="3"
+            placeholder="Add context, call notes, or follow-up reminder..."
+          ></textarea>
+        </label>
+
+        <div id="submitStatus" class="status-box hidden"></div>
+
+        <div class="sticky-footer">
+          <button id="submitBtn" type="submit" class="btn btn-primary btn-block">
+            Save
+          </button>
+        </div>
+      </form>
+    </main>
+
+    <!-- TAB 2: DRAFT MESSAGE -->
+    <section id="tab-draft" class="tab-panel">
+      <div class="mode-switch">
+        <button id="modeTemplateBtn" class="mode-btn active" type="button">My Templates</button>
+        <button id="modeAiBtn" class="mode-btn" type="button">Auto AI Draft</button>
+      </div>
+
+      <!-- Template Controls -->
+      <div id="templateControls" class="card form-stack">
+        <div class="card-label-row">
+          <span class="field-label">Select Template</span>
+          <button id="manageTemplatesLink" type="button" class="link-btn">Edit in Settings</button>
+        </div>
+        <select id="templateSelect"></select>
+        <button id="applyTemplateBtn" type="button" class="btn btn-secondary">
+          Fill Template with Lead Info
+        </button>
+      </div>
+
+      <!-- AI Controls -->
+      <div id="aiControls" class="card form-stack hidden">
+        <div class="card-label-row">
+          <span class="field-label">Chrome Built-in AI (Gemini Nano)</span>
+          <span id="aiStatusPill" class="pill">Checking...</span>
+        </div>
+
+        <div class="grid-2">
+          <label class="field">
+            <span class="field-label">Goal</span>
+            <select id="aiGoal">
+              <option value="Warm introduction & connection">Warm Intro</option>
+              <option value="Pitch product or service">Cold Outreach</option>
+              <option value="Explore partnership">Partnership</option>
+              <option value="Follow up on previous touch">Follow-up</option>
+              <option value="Recruiting / hiring outreach">Recruiting</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">Tone</span>
+            <select id="aiTone">
+              <option value="Warm, conversational, and concise">Warm &amp; Casual</option>
+              <option value="Professional and respectful">Professional</option>
+              <option value="Direct, crisp, and punchy">Direct &amp; Short</option>
+              <option value="Curious and consultative">Consultative</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="field-label">What you offer / custom instruction (optional)</span>
+          <textarea
+            id="aiCustomInstruction"
+            rows="2"
+            placeholder="e.g. Mention our workflow automation tool and ask for a 10-min chat..."
+          ></textarea>
+        </label>
+
+        <button id="generateAiBtn" type="button" class="btn btn-primary">
+          ✨ Generate AI Draft
+        </button>
+        <div id="aiProgressText" class="muted-xs hidden"></div>
+      </div>
+
+      <!-- Shared Draft Output -->
+      <div class="form-stack" style="margin-top: 12px;">
+        <div class="card-label-row">
+          <span class="field-label">Message Draft (Editable)</span>
+          <span id="draftCharCount" class="muted-xs">0 chars</span>
+        </div>
+        <textarea
+          id="draftOutput"
+          rows="8"
+          placeholder="Select a template or generate an AI draft..."
+        ></textarea>
+
+        <div class="grid-2">
+          <button id="copyDraftBtn" type="button" class="btn btn-secondary">
+            📋 Copy Message
+          </button>
+          <button id="insertLinkedInBtn" type="button" class="btn btn-primary">
+            ↳ Insert in LinkedIn
+          </button>
+        </div>
+        <div id="draftStatus" class="status-box hidden"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SAVED LEADS & CSV EXPORT -->
+    <section id="tab-recent" class="tab-panel">
+      <div class="card-label-row" style="margin-bottom: 10px;">
+        <span class="section-heading" style="margin:0;">Saved Browser Leads</span>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button id="openLeadsPageFromTabBtn" type="button" class="btn btn-secondary btn-xs">
+            📊 Open Table ↗
+          </button>
+          <button id="exportCsvBtn" type="button" class="btn btn-primary btn-xs">
+            ⬇ CSV
+          </button>
+          <button id="clearRecentBtn" type="button" class="link-btn">Clear</button>
+        </div>
+      </div>
+      <div id="savedStatus" class="status-box hidden" style="margin-bottom: 8px;"></div>
+      <div id="recentList" class="recent-list"></div>
+    </section>
+  </div>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeadBridge — Saved Leads &amp; CSV Viewer</title>
+  <link rel="stylesheet" href="leads.css" />
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="brand">
+        <img src="../icons/icon48.png" alt="LeadBridge" />
+        <div>
+          <h1>Saved Leads &amp; CSV Viewer</h1>
+          <p id="summaryText">0 leads stored in browser</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="openSettingsBtn" class="btn btn-secondary">⚙ Settings</button>
+        <button id="copyCsvBtn" class="btn btn-secondary">📋 Copy CSV</button>
+        <button id="downloadCsvBtn" class="btn btn-primary">⬇ Download CSV</button>
+      </div>
+    </header>
+
+    <div id="statusBanner" class="status-box hidden"></div>
+
+    <div class="toolbar card">
+      <input
+        id="searchInput"
+        type="search"
+        placeholder="Search by name, email, company, title, or note..."
+        class="search-input"
+      />
+      <select id="sourceFilter">
+        <option value="all">All Sources</option>
+        <option value="linkedin">LinkedIn</option>
+        <option value="web">Web Page</option>
+      </select>
+      <select id="syncFilter">
+        <option value="all">All Statuses</option>
+        <option value="local">Local Only</option>
+        <option value="synced">ClickUp Synced</option>
+      </select>
+      <div class="toolbar-right">
+        <button id="pushSelectedBtn" class="btn btn-secondary btn-sm hidden">
+          Push Selected to ClickUp
+        </button>
+        <button id="deleteSelectedBtn" class="btn btn-danger btn-sm hidden">
+          Delete Selected
+        </button>
+        <button id="clearAllBtn" class="btn btn-danger btn-sm">
+          Clear All
+        </button>
+      </div>
+    </div>
+
+    <div class="table-card card">
+      <div class="table-wrap">
+        <table id="leadsTable">
+          <thead>
+            <tr>
+              <th class="col-check"><input id="selectAllCheckbox" type="checkbox" /></th>
+              <th>Name</th>
+              <th>Email</th>
+              <th>All Emails</th>
+              <th>Company</th>
+              <th>Role / Headline</th>
+              <th>Education</th>
+              <th>Followers</th>
+              <th>Degree</th>
+              <th>Phone</th>
+              <th>Location</th>
+              <th>LinkedIn</th>
+              <th>Website</th>
+              <th>CTA Label</th>
+              <th>Social Links</th>
+              <th>Source</th>
+              <th>Last Post</th>
+              <th>Verified</th>
+              <th>Premium</th>
+              <th>Volunteering</th>
+              <th>Member ID</th>
+              <th>Custom Note</th>
+              <th>About</th>
+              <th>Status</th>
+              <th>Saved At</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="leadsBody"></tbody>
+        </table>
+      </div>
+      <div id="emptyState" class="empty-state hidden">
+        No matching leads found. Scan any LinkedIn profile or webpage in the LeadBridge side panel and click <strong>Save</strong>.
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Edit Lead Modal -->
+  <dialog id="editDialog" class="modal">
+    <form id="editForm" method="dialog" class="modal-form">
+      <div class="modal-header">
+        <h2>Edit Saved Lead</h2>
+        <button type="button" id="closeModalBtn" class="btn-close">×</button>
+      </div>
+      <div class="modal-grid">
+        <label class="field">
+          <span>Full Name *</span>
+          <input id="e_fullName" type="text" required />
+        </label>
+        <label class="field">
+          <span>Email</span>
+          <input id="e_email" type="email" />
+        </label>
+        <label class="field">
+          <span>Company</span>
+          <input id="e_company" type="text" />
+        </label>
+        <label class="field">
+          <span>Role / Headline</span>
+          <input id="e_title" type="text" />
+        </label>
+        <label class="field">
+          <span>Phone</span>
+          <input id="e_phone" type="text" />
+        </label>
+        <label class="field">
+          <span>Location</span>
+          <input id="e_location" type="text" />
+        </label>
+        <label class="field">
+          <span>LinkedIn URL</span>
+          <input id="e_linkedinUrl" type="url" />
+        </label>
+        <label class="field">
+          <span>Website URL</span>
+          <input id="e_websiteUrl" type="url" />
+        </label>
+      </div>
+      <label class="field" style="margin-top: 10px;">
+        <span>Custom Note</span>
+        <textarea id="e_note" rows="3"></textarea>
+      </label>
+      <div class="modal-footer">
+        <button type="button" id="cancelModalBtn" class="btn btn-secondary">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="leads.js"></script>
+</body>
+</html>

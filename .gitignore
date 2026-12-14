@@ -1,0 +1,16 @@
+# Local test/reference HTML snapshots (may contain session/profile data)
+example_page_source.html
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Packaging / keys / secrets
+*.crx
+*.pem
+*.zip
+.env
+.env.*
+node_modules/
