@@ -4,6 +4,19 @@
 
 ---
 
+## Screenshots
+
+### 1. One-Click `+ Add Lead` on LinkedIn Feeds & Side Panel Outreach Tracker
+![LinkedIn Feed Quick Add and Side Panel](docs/screenshots/linkedin-feed-sidepanel.jpg)
+
+### 2. Mini CRM — Table View (Inline Stages, Follow-Ups & CSV)
+![Mini CRM Table View](docs/screenshots/mini-crm-table.jpg)
+
+### 3. Mini CRM — Pipeline Kanban Board
+![Mini CRM Pipeline Kanban Board](docs/screenshots/mini-crm-pipeline.jpg)
+
+---
+
 ## Features
 
 - **LinkedIn Profile & Web Extraction:** Extracts structured details from `linkedin.com/in/...` profiles (name, role, company, education, location, followers, connection degree, about, experience, contact info) or emails, phone numbers, social links, and metadata from any webpage.
