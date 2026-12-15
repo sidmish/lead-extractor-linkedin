@@ -17,8 +17,8 @@
         </div>
       </div>
       <div class="topbar-actions">
-        <button id="openLeadsViewerBtn" class="btn btn-secondary btn-sm" title="Open Saved Leads &amp; CSV Table">
-          📊 CSV
+        <button id="openLeadsViewerBtn" class="btn btn-secondary btn-sm" title="Open Mini CRM &amp; CSV Table">
+          📊 CRM
         </button>
         <button id="rescanBtn" class="btn btn-secondary btn-sm" title="Scan active page">
           ↻ Re-scan
@@ -47,12 +47,23 @@
 
     <nav class="tabs" role="tablist">
       <button class="tab active" data-tab="lead" role="tab">Lead</button>
-      <button class="tab" data-tab="draft" role="tab">Draft Message</button>
+      <button class="tab" data-tab="draft" role="tab">Draft</button>
+      <button class="tab" data-tab="crm" role="tab">CRM <span id="crmBadge" class="tab-badge hidden">0</span></button>
       <button class="tab" data-tab="recent" role="tab">Saved (<span id="savedCountBadge">0</span>)</button>
     </nav>
 
     <!-- TAB 1: LEAD -->
     <main id="tab-lead" class="tab-panel active">
+      <div id="matchedLeadBanner" class="banner crm-match hidden">
+        <div>
+          <strong>Saved in CRM</strong>
+          <div id="matchedLeadDetails" class="banner-sub"></div>
+        </div>
+        <button id="saveAsNewBtn" type="button" class="btn btn-secondary btn-xs" title="Create a new entry instead of updating">
+          Save as New
+        </button>
+      </div>
+
       <div id="duplicateBanner" class="banner danger hidden">
         <div>
           <strong>Possible duplicate found</strong>
@@ -112,6 +123,31 @@
             <span class="field-label">Location</span>
             <input id="f_location" type="text" placeholder="City, Country" />
           </label>
+        </div>
+
+        <div class="card outreach-card">
+          <div class="card-label-row" style="margin-bottom: 6px;">
+            <span class="section-heading" style="margin:0;">LinkedIn Outreach &amp; Follow-Up</span>
+            <span id="leadFollowUpBadge" class="followup-pill none hidden"></span>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span class="field-label">Outreach Stage</span>
+              <select id="f_outreachStage"></select>
+            </label>
+            <label class="field">
+              <span class="field-label">Next Follow-Up</span>
+              <input id="f_nextFollowUpDate" type="date" />
+            </label>
+          </div>
+          <div class="quick-date-row">
+            <span class="muted-xs">Quick set:</span>
+            <button type="button" class="preset-chip" data-days="0">Today</button>
+            <button type="button" class="preset-chip" data-days="1">+1d</button>
+            <button type="button" class="preset-chip" data-days="3">+3d</button>
+            <button type="button" class="preset-chip" data-days="7">+7d</button>
+            <button type="button" class="preset-chip" data-days="clear">Clear</button>
+          </div>
         </div>
 
         <details class="details-box">
@@ -320,7 +356,45 @@
       </div>
     </section>
 
-    <!-- TAB 3: SAVED LEADS & CSV EXPORT -->
+    <!-- TAB 3: MINI CRM & FOLLOW-UPS -->
+    <section id="tab-crm" class="tab-panel">
+      <div class="card-label-row" style="margin-bottom: 8px;">
+        <span class="section-heading" style="margin:0;">Mini CRM &amp; Follow-Ups</span>
+        <button id="openCrmPageBtn" type="button" class="btn btn-primary btn-xs">
+          📊 Full CRM ↗
+        </button>
+      </div>
+
+      <div id="crmFilterPills" class="crm-pills">
+        <button type="button" class="crm-pill active" data-crm-filter="actionable">
+          Due &amp; Overdue (<span id="crmCountActionable">0</span>)
+        </button>
+        <button type="button" class="crm-pill danger" data-crm-filter="overdue">
+          Overdue (<span id="crmCountOverdue">0</span>)
+        </button>
+        <button type="button" class="crm-pill warn" data-crm-filter="today">
+          Today (<span id="crmCountToday">0</span>)
+        </button>
+        <button type="button" class="crm-pill info" data-crm-filter="upcoming">
+          Upcoming (<span id="crmCountUpcoming">0</span>)
+        </button>
+        <button type="button" class="crm-pill" data-crm-filter="all">
+          All (<span id="crmCountAll">0</span>)
+        </button>
+      </div>
+
+      <div class="grid-2" style="margin-bottom: 9px;">
+        <input id="crmSearchInput" type="search" placeholder="Search name, company..." />
+        <select id="crmStageFilter">
+          <option value="all">All Stages</option>
+        </select>
+      </div>
+
+      <div id="crmStatus" class="status-box hidden" style="margin-bottom: 8px;"></div>
+      <div id="crmList" class="recent-list"></div>
+    </section>
+
+    <!-- TAB 4: SAVED LEADS & CSV EXPORT -->
     <section id="tab-recent" class="tab-panel">
       <div class="card-label-row" style="margin-bottom: 10px;">
         <span class="section-heading" style="margin:0;">Saved Browser Leads</span>

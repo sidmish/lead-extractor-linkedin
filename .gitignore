@@ -1,5 +1,7 @@
 # Local test/reference HTML snapshots (may contain session/profile data)
 example_page_source.html
+post_feed_pagesource.html
+*_pagesource.html
 
 # OS & editor files
 .DS_Store

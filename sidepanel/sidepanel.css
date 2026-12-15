@@ -138,20 +138,46 @@ body {
 
 .tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr 0.75fr;
+  grid-template-columns: 0.85fr 0.9fr 1fr 1fr;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
 
 .tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   border: none;
   background: transparent;
-  padding: 9px 6px;
+  padding: 9px 4px;
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
   cursor: pointer;
   border-bottom: 2px solid transparent;
+}
+
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: #dc2626;
+  color: #fff;
+}
+
+.banner.crm-match {
+  background: #eef2ff;
+  color: #3730a3;
+  border: 1px solid #c7d2fe;
+  border-radius: var(--radius);
+  margin-bottom: 10px;
 }
 
 .tab.active {
@@ -547,6 +573,174 @@ textarea {
 
 .link-btn.danger {
   color: #dc2626;
+}
+
+.outreach-card {
+  background: #fafbff;
+  border-color: #dbeafe;
+}
+
+.quick-date-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.preset-chip {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: #334155;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.preset-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.followup-pill {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.followup-pill.overdue {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border: 1px solid var(--danger-border);
+}
+
+.followup-pill.today {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border: 1px solid var(--warn-border);
+}
+
+.followup-pill.upcoming {
+  background: var(--info-bg);
+  color: var(--info-text);
+  border: 1px solid var(--info-border);
+}
+
+.followup-pill.none {
+  background: #f1f5f9;
+  color: var(--muted);
+}
+
+.stage-pill {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.stage-pill.neutral { background: #f1f5f9; color: #475569; }
+.stage-pill.warm { background: #fef3c7; color: #92400e; }
+.stage-pill.sent { background: #e0f2fe; color: #0369a1; }
+.stage-pill.active { background: #eef2ff; color: #4338ca; }
+.stage-pill.won { background: #ecfdf5; color: #065f46; }
+.stage-pill.closed { background: #fef2f2; color: #991b1b; }
+
+.crm-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.crm-pill {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: #475569;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.crm-pill.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.crm-pill.danger.active {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+.crm-pill.warn.active {
+  background: #d97706;
+  border-color: #d97706;
+}
+
+.crm-pill.info.active {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+.crm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.crm-card.overdue {
+  border-left: 3px solid #dc2626;
+}
+
+.crm-card.today {
+  border-left: 3px solid #d97706;
+}
+
+.crm-card-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.crm-card-controls select,
+.crm-card-controls input[type="date"] {
+  padding: 5px 6px;
+  font-size: 11.5px;
+}
+
+.crm-quick-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.crm-quick-btns {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+input[type="search"] {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  outline: none;
 }
 
 .hidden {

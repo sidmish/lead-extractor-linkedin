@@ -1,8 +1,12 @@
 import {
+  DEFAULT_OUTREACH_STAGES,
   getSettings,
+  saveLocalLead,
   updateLocalLead,
   deleteLocalLead,
-  clearLocalLeads
+  clearLocalLeads,
+  addDaysToIsoDate,
+  getFollowUpStatus
 } from "../shared/storage.js";
 import { buildLeadsCsv, downloadLeadsCsv } from "../shared/csv.js";
 import {
@@ -14,26 +18,42 @@ import {
 
 const els = {
   summaryText: document.getElementById("summaryText"),
+  viewTableBtn: document.getElementById("viewTableBtn"),
+  viewBoardBtn: document.getElementById("viewBoardBtn"),
+  addLeadBtn: document.getElementById("addLeadBtn"),
   openSettingsBtn: document.getElementById("openSettingsBtn"),
   copyCsvBtn: document.getElementById("copyCsvBtn"),
   downloadCsvBtn: document.getElementById("downloadCsvBtn"),
+  kpiOverdue: document.getElementById("kpiOverdue"),
+  kpiToday: document.getElementById("kpiToday"),
+  kpiUpcoming: document.getElementById("kpiUpcoming"),
+  kpiActive: document.getElementById("kpiActive"),
+  kpiTotal: document.getElementById("kpiTotal"),
   statusBanner: document.getElementById("statusBanner"),
   searchInput: document.getElementById("searchInput"),
+  followUpFilter: document.getElementById("followUpFilter"),
+  stageFilter: document.getElementById("stageFilter"),
   sourceFilter: document.getElementById("sourceFilter"),
   syncFilter: document.getElementById("syncFilter"),
   pushSelectedBtn: document.getElementById("pushSelectedBtn"),
   deleteSelectedBtn: document.getElementById("deleteSelectedBtn"),
   clearAllBtn: document.getElementById("clearAllBtn"),
   selectAllCheckbox: document.getElementById("selectAllCheckbox"),
+  tableView: document.getElementById("tableView"),
+  boardView: document.getElementById("boardView"),
   leadsBody: document.getElementById("leadsBody"),
   emptyState: document.getElementById("emptyState"),
   // Edit dialog
   editDialog: document.getElementById("editDialog"),
+  modalTitle: document.getElementById("modalTitle"),
+  saveModalBtn: document.getElementById("saveModalBtn"),
   editForm: document.getElementById("editForm"),
   closeModalBtn: document.getElementById("closeModalBtn"),
   cancelModalBtn: document.getElementById("cancelModalBtn"),
   e_fullName: document.getElementById("e_fullName"),
   e_email: document.getElementById("e_email"),
+  e_outreachStage: document.getElementById("e_outreachStage"),
+  e_nextFollowUpDate: document.getElementById("e_nextFollowUpDate"),
   e_company: document.getElementById("e_company"),
   e_title: document.getElementById("e_title"),
   e_phone: document.getElementById("e_phone"),
@@ -46,15 +66,59 @@ const els = {
 let settings = null;
 let selectedIds = new Set();
 let editingId = null;
+let currentView = "table"; // "table" | "board"
+let activeKpiFilter = null; // null | "active"
+
+function getStagesList() {
+  return settings?.outreachStages?.length ? settings.outreachStages : DEFAULT_OUTREACH_STAGES;
+}
+
+function isActiveOutreachStage(stage) {
+  const s = String(stage || "Not Started").toLowerCase();
+  if (!s || s === "not started") return false;
+  if (s.includes("won") || s.includes("client") || s.includes("not interested") || s.includes("closed")) {
+    return false;
+  }
+  return true;
+}
+
+function populateStageDropdowns() {
+  const stages = getStagesList();
+  const prevFilter = els.stageFilter.value;
+  els.stageFilter.innerHTML = `<option value="all">All Stages</option>`;
+  for (const st of stages) {
+    const opt = document.createElement("option");
+    opt.value = st;
+    opt.textContent = st;
+    els.stageFilter.appendChild(opt);
+  }
+  if (prevFilter && (prevFilter === "all" || stages.includes(prevFilter))) {
+    els.stageFilter.value = prevFilter;
+  }
+
+  const prevModal = els.e_outreachStage.value;
+  els.e_outreachStage.innerHTML = "";
+  for (const st of stages) {
+    const opt = document.createElement("option");
+    opt.value = st;
+    opt.textContent = st;
+    els.e_outreachStage.appendChild(opt);
+  }
+  if (prevModal && stages.includes(prevModal)) {
+    els.e_outreachStage.value = prevModal;
+  }
+}
 
 async function init() {
   settings = await getSettings();
+  populateStageDropdowns();
   render();
 }
 
 chrome.storage.onChanged.addListener(async (changes, area) => {
   if (area === "local") {
     settings = await getSettings();
+    populateStageDropdowns();
     render();
   }
 });
@@ -63,13 +127,53 @@ els.openSettingsBtn.addEventListener("click", () => {
   chrome.runtime.openOptionsPage();
 });
 
+els.viewTableBtn.addEventListener("click", () => setView("table"));
+els.viewBoardBtn.addEventListener("click", () => setView("board"));
+
+function setView(view) {
+  currentView = view;
+  els.viewTableBtn.classList.toggle("active", view === "table");
+  els.viewBoardBtn.classList.toggle("active", view === "board");
+  render();
+}
+
+document.querySelectorAll(".kpi-card[data-kpi-filter]").forEach((card) => {
+  card.addEventListener("click", () => {
+    const key = card.dataset.kpiFilter;
+    activeKpiFilter = null;
+    if (key === "all") {
+      els.followUpFilter.value = "all";
+      els.stageFilter.value = "all";
+    } else if (key === "active") {
+      activeKpiFilter = "active";
+      els.followUpFilter.value = "all";
+    } else {
+      els.followUpFilter.value = key;
+    }
+    render();
+  });
+});
+
 function getFilteredLeads() {
   const all = settings?.localLeads || [];
   const q = els.searchInput.value.trim().toLowerCase();
+  const fu = els.followUpFilter.value;
+  const stageF = els.stageFilter.value;
   const src = els.sourceFilter.value;
   const sync = els.syncFilter.value;
 
   return all.filter((item) => {
+    const fuStatus = getFollowUpStatus(item.nextFollowUpDate).state;
+    const itemStage = item.outreachStage || "Not Started";
+
+    if (activeKpiFilter === "active" && !isActiveOutreachStage(itemStage)) return false;
+    if (fu === "actionable" && fuStatus !== "overdue" && fuStatus !== "today") return false;
+    if (fu === "overdue" && fuStatus !== "overdue") return false;
+    if (fu === "today" && fuStatus !== "today") return false;
+    if (fu === "upcoming" && fuStatus !== "upcoming") return false;
+    if (fu === "none" && fuStatus !== "none") return false;
+
+    if (stageF !== "all" && itemStage !== stageF) return false;
     if (src === "linkedin" && !/linkedin/i.test(item.sourceType || "")) return false;
     if (src === "web" && /linkedin/i.test(item.sourceType || "")) return false;
     if (sync === "local" && item.syncedToClickUp) return false;
@@ -82,6 +186,8 @@ function getFilteredLeads() {
         item.allEmails,
         item.company,
         item.title,
+        itemStage,
+        item.nextFollowUpDate,
         item.education,
         item.location,
         item.volunteering,
@@ -107,10 +213,63 @@ function getExportTargetLeads() {
   return filtered;
 }
 
+function renderKpis(all) {
+  let overdue = 0;
+  let today = 0;
+  let upcoming = 0;
+  let active = 0;
+
+  for (const item of all) {
+    const st = getFollowUpStatus(item.nextFollowUpDate).state;
+    if (st === "overdue") overdue++;
+    else if (st === "today") today++;
+    else if (st === "upcoming") upcoming++;
+    if (isActiveOutreachStage(item.outreachStage)) active++;
+  }
+
+  els.kpiOverdue.textContent = String(overdue);
+  els.kpiToday.textContent = String(today);
+  els.kpiUpcoming.textContent = String(upcoming);
+  els.kpiActive.textContent = String(active);
+  els.kpiTotal.textContent = String(all.length);
+
+  document.querySelectorAll(".kpi-card[data-kpi-filter]").forEach((card) => {
+    const key = card.dataset.kpiFilter;
+    const isSelected =
+      (key === "active" && activeKpiFilter === "active") ||
+      (key !== "active" && !activeKpiFilter && els.followUpFilter.value === key && (key !== "all" || els.stageFilter.value === "all"));
+    card.classList.toggle("active-filter", isSelected);
+  });
+}
+
+function buildStageSelectElement(item) {
+  const stages = getStagesList();
+  const currentStage = item.outreachStage || "Not Started";
+  const stageOptions = stages.includes(currentStage) ? stages : [currentStage, ...stages];
+
+  const sel = document.createElement("select");
+  sel.className = "stage-select-inline";
+  for (const st of stageOptions) {
+    const opt = document.createElement("option");
+    opt.value = st;
+    opt.textContent = st;
+    if (st === currentStage) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  sel.addEventListener("change", async () => {
+    settings.localLeads = await updateLocalLead(item.id, { outreachStage: sel.value });
+    render();
+    showStatus(`Updated "${item.fullName || "Lead"}" stage to "${sel.value}".`, "success");
+  });
+  return sel;
+}
+
 function render() {
   const all = settings?.localLeads || [];
   const filtered = getFilteredLeads();
   const clickupReady = Boolean(settings?.clickupToken?.trim() && settings?.clickupListId?.trim());
+
+  renderKpis(all);
 
   els.summaryText.textContent = `${all.length} total saved in browser • ${filtered.length} shown`;
   els.downloadCsvBtn.disabled = filtered.length === 0;
@@ -132,11 +291,23 @@ function render() {
     ? `⬇ Download CSV (${selectedIds.size})`
     : "⬇ Download CSV";
 
+  const isBoard = currentView === "board";
+  els.tableView.classList.toggle("hidden", isBoard);
+  els.boardView.classList.toggle("hidden", !isBoard);
+
+  if (isBoard) {
+    renderBoard(filtered);
+    return;
+  }
+
   els.leadsBody.innerHTML = "";
   els.emptyState.classList.toggle("hidden", filtered.length > 0);
 
   for (const item of filtered) {
+    const fu = getFollowUpStatus(item.nextFollowUpDate);
     const tr = document.createElement("tr");
+    if (fu.state === "overdue") tr.className = "row-overdue";
+    else if (fu.state === "today") tr.className = "row-today";
 
     // Checkbox
     const tdCheck = document.createElement("td");
@@ -154,6 +325,77 @@ function render() {
 
     // Name
     tr.appendChild(textCell(item.fullName || item.name || "", "cell-clip", true));
+
+    // Outreach Stage (inline editable dropdown)
+    const tdStage = document.createElement("td");
+    tdStage.appendChild(buildStageSelectElement(item));
+    tr.appendChild(tdStage);
+
+    // Next Follow-Up (inline date + status pill + quick actions)
+    const tdFollowUp = document.createElement("td");
+    const fuWrap = document.createElement("div");
+    fuWrap.className = "followup-cell";
+
+    const fuRowTop = document.createElement("div");
+    fuRowTop.className = "followup-cell-row";
+    const dateInput = document.createElement("input");
+    dateInput.type = "date";
+    dateInput.value = item.nextFollowUpDate || "";
+    dateInput.addEventListener("change", async () => {
+      settings.localLeads = await updateLocalLead(item.id, { nextFollowUpDate: dateInput.value });
+      render();
+    });
+    fuRowTop.appendChild(dateInput);
+
+    const fuRowBottom = document.createElement("div");
+    fuRowBottom.className = "followup-cell-row";
+    if (fu.state !== "none") {
+      const pill = document.createElement("span");
+      pill.className = `followup-pill ${fu.state}`;
+      pill.textContent = fu.label;
+      fuRowBottom.appendChild(pill);
+    }
+
+    const plus3 = document.createElement("button");
+    plus3.type = "button";
+    plus3.className = "preset-chip";
+    plus3.textContent = "+3d";
+    plus3.title = "Schedule follow-up 3 days from today";
+    plus3.addEventListener("click", async () => {
+      settings.localLeads = await updateLocalLead(item.id, {
+        nextFollowUpDate: addDaysToIsoDate(3)
+      });
+      render();
+    });
+    fuRowBottom.appendChild(plus3);
+
+    if (item.nextFollowUpDate) {
+      const doneBtn = document.createElement("button");
+      doneBtn.type = "button";
+      doneBtn.className = "preset-chip";
+      doneBtn.textContent = "✓";
+      doneBtn.title = "Mark follow-up done (clears date)";
+      doneBtn.addEventListener("click", async () => {
+        settings.localLeads = await updateLocalLead(item.id, {
+          nextFollowUpDate: "",
+          lastContactedAt: new Date().toISOString()
+        });
+        render();
+      });
+      fuRowBottom.appendChild(doneBtn);
+    }
+
+    fuWrap.append(fuRowTop, fuRowBottom);
+    tdFollowUp.appendChild(fuWrap);
+    tr.appendChild(tdFollowUp);
+
+    // Last Touch
+    tr.appendChild(
+      textCell(
+        item.lastContactedAt ? new Date(item.lastContactedAt).toLocaleDateString() : "",
+        "cell-clip"
+      )
+    );
 
     // Email
     const tdEmail = document.createElement("td");
@@ -242,6 +484,153 @@ function render() {
   }
 }
 
+function renderBoard(filtered) {
+  els.boardView.innerHTML = "";
+  const stages = [...getStagesList()];
+  // Include any legacy/custom stage values present on filtered leads
+  for (const item of filtered) {
+    const st = item.outreachStage || "Not Started";
+    if (!stages.includes(st)) stages.push(st);
+  }
+
+  for (const stage of stages) {
+    const items = filtered.filter((l) => (l.outreachStage || "Not Started") === stage);
+    const col = document.createElement("div");
+    col.className = "board-col";
+    col.dataset.stage = stage;
+
+    col.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      col.classList.add("drag-over");
+    });
+    col.addEventListener("dragleave", () => {
+      col.classList.remove("drag-over");
+    });
+    col.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      col.classList.remove("drag-over");
+      const leadId = e.dataTransfer?.getData("text/plain");
+      if (!leadId) return;
+      settings.localLeads = await updateLocalLead(leadId, { outreachStage: stage });
+      render();
+      showStatus(`Moved lead to "${stage}".`, "success");
+    });
+
+    const header = document.createElement("div");
+    header.className = "board-col-header";
+    header.innerHTML = `
+      <span class="board-col-title">${escapeHtml(stage)}</span>
+      <span class="board-col-count">${items.length}</span>
+    `;
+    col.appendChild(header);
+
+    const cardsWrap = document.createElement("div");
+    cardsWrap.className = "board-cards";
+
+    for (const item of items) {
+      const fu = getFollowUpStatus(item.nextFollowUpDate);
+      const card = document.createElement("div");
+      card.className = `board-card ${fu.state === "overdue" || fu.state === "today" ? fu.state : ""}`;
+      card.draggable = true;
+      card.addEventListener("dragstart", (e) => {
+        e.dataTransfer?.setData("text/plain", item.id);
+      });
+
+      const top = document.createElement("div");
+      top.className = "board-card-top";
+      const nameEl = document.createElement("div");
+      nameEl.className = "board-card-name";
+      nameEl.textContent = item.fullName || item.name || "Unnamed Lead";
+      top.appendChild(nameEl);
+
+      if (item.linkedinUrl) {
+        const li = document.createElement("a");
+        li.href = item.linkedinUrl;
+        li.target = "_blank";
+        li.className = "link-btn";
+        li.textContent = "in ↗";
+        li.title = "Open LinkedIn profile";
+        top.appendChild(li);
+      }
+      card.appendChild(top);
+
+      const metaText = [item.title, item.company].filter(Boolean).join(" • ");
+      if (metaText) {
+        const metaEl = document.createElement("div");
+        metaEl.className = "board-card-meta";
+        metaEl.textContent = metaText;
+        card.appendChild(metaEl);
+      }
+
+      if (fu.state !== "none") {
+        const fuRow = document.createElement("div");
+        fuRow.innerHTML = `<span class="followup-pill ${fu.state}">${escapeHtml(fu.label)} (${escapeHtml(
+          item.nextFollowUpDate
+        )})</span>`;
+        card.appendChild(fuRow);
+      }
+
+      if (item.note) {
+        const noteEl = document.createElement("div");
+        noteEl.className = "board-card-note";
+        noteEl.textContent = item.note;
+        card.appendChild(noteEl);
+      }
+
+      const stageSel = buildStageSelectElement(item);
+      stageSel.style.width = "100%";
+      card.appendChild(stageSel);
+
+      const footer = document.createElement("div");
+      footer.className = "board-card-footer";
+
+      const quickWrap = document.createElement("div");
+      quickWrap.style.display = "flex";
+      quickWrap.style.gap = "4px";
+
+      const plus3 = document.createElement("button");
+      plus3.type = "button";
+      plus3.className = "preset-chip";
+      plus3.textContent = "+3d";
+      plus3.addEventListener("click", async () => {
+        settings.localLeads = await updateLocalLead(item.id, {
+          nextFollowUpDate: addDaysToIsoDate(3)
+        });
+        render();
+      });
+      quickWrap.appendChild(plus3);
+
+      if (item.nextFollowUpDate) {
+        const doneBtn = document.createElement("button");
+        doneBtn.type = "button";
+        doneBtn.className = "preset-chip";
+        doneBtn.textContent = "✓ Done";
+        doneBtn.addEventListener("click", async () => {
+          settings.localLeads = await updateLocalLead(item.id, {
+            nextFollowUpDate: "",
+            lastContactedAt: new Date().toISOString()
+          });
+          render();
+        });
+        quickWrap.appendChild(doneBtn);
+      }
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "link-btn";
+      editBtn.textContent = "Edit";
+      editBtn.addEventListener("click", () => openEditModal(item));
+
+      footer.append(quickWrap, editBtn);
+      card.appendChild(footer);
+      cardsWrap.appendChild(card);
+    }
+
+    col.appendChild(cardsWrap);
+    els.boardView.appendChild(col);
+  }
+}
+
 function textCell(text, className = "", bold = false) {
   const td = document.createElement("td");
   if (className) td.className = className;
@@ -281,6 +670,11 @@ function cleanHost(url) {
 
 // Filters & selection
 els.searchInput.addEventListener("input", render);
+els.followUpFilter.addEventListener("change", () => {
+  activeKpiFilter = null;
+  render();
+});
+els.stageFilter.addEventListener("change", render);
 els.sourceFilter.addEventListener("change", render);
 els.syncFilter.addEventListener("change", render);
 
@@ -386,11 +780,54 @@ els.pushSelectedBtn.addEventListener("click", async () => {
   }
 });
 
-// Edit Modal
+// Add / Edit Modal
+els.addLeadBtn.addEventListener("click", () => openAddModal());
+
+document.querySelectorAll(".modal-preset").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const val = btn.dataset.days;
+    els.e_nextFollowUpDate.value = val === "clear" ? "" : addDaysToIsoDate(Number(val));
+  });
+});
+
+function ensureStageInModal(stage) {
+  const target = stage || "Not Started";
+  const exists = Array.from(els.e_outreachStage.options).some((o) => o.value === target);
+  if (!exists) {
+    const opt = document.createElement("option");
+    opt.value = target;
+    opt.textContent = target;
+    els.e_outreachStage.appendChild(opt);
+  }
+  els.e_outreachStage.value = target;
+}
+
+function openAddModal() {
+  editingId = null;
+  els.modalTitle.textContent = "Add New Lead";
+  els.saveModalBtn.textContent = "Add Lead";
+  els.e_fullName.value = "";
+  els.e_email.value = "";
+  ensureStageInModal(getStagesList()[0] || "Not Started");
+  els.e_nextFollowUpDate.value = "";
+  els.e_company.value = "";
+  els.e_title.value = "";
+  els.e_phone.value = "";
+  els.e_location.value = "";
+  els.e_linkedinUrl.value = "";
+  els.e_websiteUrl.value = "";
+  els.e_note.value = "";
+  els.editDialog.showModal();
+}
+
 function openEditModal(item) {
   editingId = item.id;
+  els.modalTitle.textContent = "Edit Saved Lead";
+  els.saveModalBtn.textContent = "Save Changes";
   els.e_fullName.value = item.fullName || "";
   els.e_email.value = item.email || "";
+  ensureStageInModal(item.outreachStage || "Not Started");
+  els.e_nextFollowUpDate.value = item.nextFollowUpDate || "";
   els.e_company.value = item.company || "";
   els.e_title.value = item.title || "";
   els.e_phone.value = item.phone || "";
@@ -410,16 +847,16 @@ els.cancelModalBtn.addEventListener("click", closeModal);
 
 els.editForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!editingId) return;
   const fullName = els.e_fullName.value.trim();
   if (!fullName) return;
   const parts = fullName.split(/\s+/).filter(Boolean);
-
-  settings.localLeads = await updateLocalLead(editingId, {
+  const payload = {
     fullName,
     firstName: parts[0] || "",
     lastName: parts.slice(1).join(" "),
     email: els.e_email.value.trim(),
+    outreachStage: els.e_outreachStage.value || "Not Started",
+    nextFollowUpDate: els.e_nextFollowUpDate.value.trim(),
     company: els.e_company.value.trim(),
     title: els.e_title.value.trim(),
     phone: els.e_phone.value.trim(),
@@ -427,11 +864,24 @@ els.editForm.addEventListener("submit", async (e) => {
     linkedinUrl: els.e_linkedinUrl.value.trim(),
     websiteUrl: els.e_websiteUrl.value.trim(),
     note: els.e_note.value.trim()
-  });
+  };
 
-  closeModal();
-  render();
-  showStatus("Lead updated.", "success");
+  if (editingId) {
+    settings.localLeads = await updateLocalLead(editingId, payload);
+    closeModal();
+    render();
+    showStatus("Lead updated.", "success");
+  } else {
+    const { localLeads } = await saveLocalLead({
+      ...payload,
+      sourceType: payload.linkedinUrl ? "LinkedIn" : "Manual Entry",
+      syncedToClickUp: false
+    });
+    settings.localLeads = localLeads;
+    closeModal();
+    render();
+    showStatus("Lead added to Mini CRM.", "success");
+  }
 });
 
 function showStatus(msg, type = "info") {

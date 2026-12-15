@@ -1,5 +1,6 @@
 import {
   LEAD_FIELD_SOURCES,
+  DEFAULT_OUTREACH_STAGES,
   getSettings,
   saveSettings
 } from "../shared/storage.js";
@@ -40,6 +41,8 @@ const els = {
   includeSummaryInDescription: document.getElementById("includeSummaryInDescription"),
   alsoSaveLocalOnSync: document.getElementById("alsoSaveLocalOnSync"),
   checkDuplicatesOnScan: document.getElementById("checkDuplicatesOnScan"),
+  outreachStagesInput: document.getElementById("outreachStagesInput"),
+  resetStagesBtn: document.getElementById("resetStagesBtn"),
   addTemplateBtn: document.getElementById("addTemplateBtn"),
   senderName: document.getElementById("senderName"),
   templatesContainer: document.getElementById("templatesContainer"),
@@ -67,6 +70,7 @@ async function init() {
   els.includeSummaryInDescription.checked = state.includeSummaryInDescription !== false;
   els.alsoSaveLocalOnSync.checked = state.alsoSaveLocalOnSync !== false;
   els.checkDuplicatesOnScan.checked = state.checkDuplicatesOnScan !== false;
+  els.outreachStagesInput.value = (state.outreachStages || DEFAULT_OUTREACH_STAGES).join("\n");
   els.senderName.value = state.senderName || "";
   els.aiSystemPrompt.value = state.aiSystemPrompt || "";
   els.geminiFallbackKey.value = state.geminiFallbackKey || "";
@@ -275,6 +279,10 @@ function autoMatchMappings(overwriteExisting = true) {
       state.fieldMappings[field.id] = "location";
     } else if (name === "source" || name.includes("lead source")) {
       state.fieldMappings[field.id] = "sourceType";
+    } else if (name.includes("stage") || name.includes("outreach") || name.includes("pipeline")) {
+      state.fieldMappings[field.id] = "outreachStage";
+    } else if (name.includes("follow-up") || name.includes("followup") || name.includes("follow up") || name.includes("next contact")) {
+      state.fieldMappings[field.id] = "nextFollowUpDate";
     } else if (name.includes("note") || name.includes("comment")) {
       state.fieldMappings[field.id] = "note";
     } else if (name.includes("about") || name.includes("bio") || name.includes("summary")) {
@@ -442,11 +450,20 @@ async function checkAI() {
   }
 }
 
+els.resetStagesBtn.addEventListener("click", () => {
+  els.outreachStagesInput.value = DEFAULT_OUTREACH_STAGES.join("\n");
+});
+
 // --- Save All Settings ---
 async function handleSave() {
   const cleanTemplates = (state.templates || []).filter(
     (t) => t.name.trim() || t.body.trim()
   );
+  const parsedStages = els.outreachStagesInput.value
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const cleanStages = parsedStages.length > 0 ? Array.from(new Set(parsedStages)) : DEFAULT_OUTREACH_STAGES;
 
   await saveSettings({
     storageMode: els.modeClickUpRadio.checked ? "clickup" : "local",
@@ -461,6 +478,7 @@ async function handleSave() {
     includeSummaryInDescription: els.includeSummaryInDescription.checked,
     alsoSaveLocalOnSync: els.alsoSaveLocalOnSync.checked,
     checkDuplicatesOnScan: els.checkDuplicatesOnScan.checked,
+    outreachStages: cleanStages,
     templates: cleanTemplates,
     senderName: els.senderName.value.trim(),
     aiSystemPrompt: els.aiSystemPrompt.value.trim(),
@@ -468,6 +486,7 @@ async function handleSave() {
   });
 
   state = await getSettings();
+  els.outreachStagesInput.value = state.outreachStages.join("\n");
   showStatus("All settings saved! You can now use the LeadBridge side panel.", "success");
 }
 

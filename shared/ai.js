@@ -112,6 +112,10 @@ function buildLeadPrompt({ lead, goal, tone, customInstruction, extraContext, se
     `- Headline / Role: ${lead.title || "N/A"}`,
     `- Company: ${lead.company || "N/A"}`,
     `- Location: ${lead.location || "N/A"}`,
+    lead.outreachStage && lead.outreachStage !== "Not Started"
+      ? `- Current Outreach Stage: ${lead.outreachStage}`
+      : "",
+    lead.nextFollowUpDate ? `- Next Follow-Up Date: ${lead.nextFollowUpDate}` : "",
     `- About / Bio: ${(lead.about || "N/A").slice(0, 600)}`,
     lead.note ? `- My Note: ${lead.note}` : "",
     "",

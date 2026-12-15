@@ -1,9 +1,13 @@
 import {
+  DEFAULT_OUTREACH_STAGES,
   getSettings,
   saveLocalLead,
   updateLocalLead,
   deleteLocalLead,
-  clearLocalLeads
+  clearLocalLeads,
+  addDaysToIsoDate,
+  getFollowUpStatus,
+  getStageTone
 } from "../shared/storage.js";
 import {
   findDuplicateLeads,
@@ -30,6 +34,9 @@ const els = {
   dismissSetupBtn: document.getElementById("dismissSetupBtn"),
   tabChangedBanner: document.getElementById("tabChangedBanner"),
   bannerRescanBtn: document.getElementById("bannerRescanBtn"),
+  matchedLeadBanner: document.getElementById("matchedLeadBanner"),
+  matchedLeadDetails: document.getElementById("matchedLeadDetails"),
+  saveAsNewBtn: document.getElementById("saveAsNewBtn"),
   duplicateBanner: document.getElementById("duplicateBanner"),
   duplicateDetails: document.getElementById("duplicateDetails"),
   emailsFoundBox: document.getElementById("emailsFoundBox"),
@@ -44,6 +51,9 @@ const els = {
   f_linkedinUrl: document.getElementById("f_linkedinUrl"),
   f_websiteUrl: document.getElementById("f_websiteUrl"),
   f_location: document.getElementById("f_location"),
+  f_outreachStage: document.getElementById("f_outreachStage"),
+  f_nextFollowUpDate: document.getElementById("f_nextFollowUpDate"),
+  leadFollowUpBadge: document.getElementById("leadFollowUpBadge"),
   f_about: document.getElementById("f_about"),
   extraFieldsCount: document.getElementById("extraFieldsCount"),
   f_note: document.getElementById("f_note"),
@@ -72,6 +82,19 @@ const els = {
   copyDraftBtn: document.getElementById("copyDraftBtn"),
   insertLinkedInBtn: document.getElementById("insertLinkedInBtn"),
   draftStatus: document.getElementById("draftStatus"),
+  // CRM tab
+  crmBadge: document.getElementById("crmBadge"),
+  openCrmPageBtn: document.getElementById("openCrmPageBtn"),
+  crmFilterPills: document.getElementById("crmFilterPills"),
+  crmCountActionable: document.getElementById("crmCountActionable"),
+  crmCountOverdue: document.getElementById("crmCountOverdue"),
+  crmCountToday: document.getElementById("crmCountToday"),
+  crmCountUpcoming: document.getElementById("crmCountUpcoming"),
+  crmCountAll: document.getElementById("crmCountAll"),
+  crmSearchInput: document.getElementById("crmSearchInput"),
+  crmStageFilter: document.getElementById("crmStageFilter"),
+  crmStatus: document.getElementById("crmStatus"),
+  crmList: document.getElementById("crmList"),
   // Saved / CSV tab
   savedCountBadge: document.getElementById("savedCountBadge"),
   openLeadsPageFromTabBtn: document.getElementById("openLeadsPageFromTabBtn"),
@@ -91,15 +114,92 @@ let currentExtracted = {
   emails: []
 };
 let customFieldInputs = new Map(); // fieldId -> input/select element
+let matchedLocalLeadId = null;
+let crmFilter = "actionable";
 
 // --- Initialization ---
 async function init() {
   settings = await getSettings();
+  populateOutreachStagesSelects();
   applyStorageModeUI();
   populateTemplatesSelect();
+  renderCrmView();
   renderRecentLeads();
   await refreshAIStatus();
+
+  const { pendingOpenLeadId } = await chrome.storage.local.get("pendingOpenLeadId");
+  if (pendingOpenLeadId) {
+    await chrome.storage.local.remove("pendingOpenLeadId");
+    const target = (settings.localLeads || []).find((l) => l.id === pendingOpenLeadId);
+    if (target) {
+      loadLeadIntoEditor(target, "lead");
+      return;
+    }
+  }
+
   await scanActiveTab();
+}
+
+function getStagesList() {
+  return settings?.outreachStages?.length ? settings.outreachStages : DEFAULT_OUTREACH_STAGES;
+}
+
+function populateOutreachStagesSelects() {
+  const stages = getStagesList();
+  const prevLeadStage = els.f_outreachStage.value;
+  els.f_outreachStage.innerHTML = "";
+  for (const st of stages) {
+    const opt = document.createElement("option");
+    opt.value = st;
+    opt.textContent = st;
+    els.f_outreachStage.appendChild(opt);
+  }
+  if (prevLeadStage && stages.includes(prevLeadStage)) {
+    els.f_outreachStage.value = prevLeadStage;
+  }
+
+  const prevCrmStage = els.crmStageFilter.value;
+  els.crmStageFilter.innerHTML = `<option value="all">All Stages</option>`;
+  for (const st of stages) {
+    const opt = document.createElement("option");
+    opt.value = st;
+    opt.textContent = st;
+    els.crmStageFilter.appendChild(opt);
+  }
+  if (prevCrmStage && (prevCrmStage === "all" || stages.includes(prevCrmStage))) {
+    els.crmStageFilter.value = prevCrmStage;
+  }
+}
+
+function updateLeadFollowUpBadge() {
+  const status = getFollowUpStatus(els.f_nextFollowUpDate.value);
+  if (status.state === "none") {
+    els.leadFollowUpBadge.className = "followup-pill none hidden";
+    els.leadFollowUpBadge.textContent = "";
+    return;
+  }
+  els.leadFollowUpBadge.className = `followup-pill ${status.state}`;
+  els.leadFollowUpBadge.textContent = status.label;
+}
+
+function updateSubmitButtonLabel() {
+  const clickupMode = isClickUpMode();
+  if (matchedLocalLeadId) {
+    const existing = (settings?.localLeads || []).find((l) => l.id === matchedLocalLeadId);
+    if (!clickupMode) {
+      els.submitBtn.textContent = "Update Lead";
+      els.submitBtn.title = "Update existing CRM lead";
+    } else if (existing?.syncedToClickUp) {
+      els.submitBtn.textContent = "Update Local CRM";
+      els.submitBtn.title = "Update stage, follow-up, and details in local CRM";
+    } else {
+      els.submitBtn.textContent = "Update & Save to ClickUp";
+      els.submitBtn.title = "Update local lead and sync to ClickUp";
+    }
+    return;
+  }
+  els.submitBtn.textContent = clickupMode ? "Save to ClickUp" : "Save";
+  els.submitBtn.title = clickupMode ? "Save lead to ClickUp" : "Save lead locally in browser";
 }
 
 function isClickUpMode() {
@@ -112,8 +212,7 @@ function applyStorageModeUI() {
 
   els.setupBanner.classList.toggle("hidden", !clickupMode || clickupReady || setupBannerDismissed);
   els.noteHint.textContent = clickupMode ? "Posted as ClickUp Task Comment" : "Saved with lead";
-  els.submitBtn.textContent = clickupMode ? "Save to ClickUp" : "Save";
-  els.submitBtn.title = clickupMode ? "Save lead to ClickUp" : "Save lead locally in browser";
+  updateSubmitButtonLabel();
 
   renderCustomFieldsForCrossCheck();
 }
@@ -128,16 +227,20 @@ const openLeadsViewer = () => {
 };
 els.openLeadsViewerBtn.addEventListener("click", openLeadsViewer);
 els.openLeadsPageFromTabBtn.addEventListener("click", openLeadsViewer);
+els.openCrmPageBtn.addEventListener("click", openLeadsViewer);
 
 // --- Tabs ---
-document.querySelectorAll(".tab").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const target = btn.dataset.tab;
-    document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
-    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
-    document.getElementById(`tab-${target}`).classList.add("active");
+function switchToTab(target) {
+  document.querySelectorAll(".tab").forEach((t) => {
+    t.classList.toggle("active", t.dataset.tab === target);
   });
+  document.querySelectorAll(".tab-panel").forEach((p) => {
+    p.classList.toggle("active", p.id === `tab-${target}`);
+  });
+}
+
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => switchToTab(btn.dataset.tab));
 });
 
 // Open Settings
@@ -146,20 +249,26 @@ els.openSettingsBtn.addEventListener("click", openOptions);
 els.bannerSettingsBtn.addEventListener("click", openOptions);
 els.manageTemplatesLink.addEventListener("click", openOptions);
 
-// Refresh settings automatically if user saves in Options page
+// Refresh settings automatically if user saves in Options page or CRM tab
 chrome.storage.onChanged.addListener(async (changes, area) => {
   if (area === "local") {
     settings = await getSettings();
+    populateOutreachStagesSelects();
     applyStorageModeUI();
     populateTemplatesSelect();
+    renderCrmView();
     renderRecentLeads();
   }
 });
 
-// Notify when active tab navigates
+// Notify when active tab navigates or quick lead is opened
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type === "TAB_CHANGED" && msg.url && msg.url !== currentTabUrl) {
     els.tabChangedBanner.classList.remove("hidden");
+  }
+  if (msg?.type === "LOAD_LEAD_IN_PANEL" && msg.lead) {
+    chrome.storage.local.remove("pendingOpenLeadId").catch(() => {});
+    loadLeadIntoEditor(msg.lead, "lead");
   }
 });
 
@@ -172,6 +281,9 @@ async function getActiveTab() {
 async function scanActiveTab() {
   els.tabChangedBanner.classList.add("hidden");
   els.duplicateBanner.classList.add("hidden");
+  els.matchedLeadBanner.classList.add("hidden");
+  matchedLocalLeadId = null;
+  updateSubmitButtonLabel();
   hideStatus(els.submitStatus);
 
   const tab = await getActiveTab();
@@ -260,6 +372,9 @@ function clearLeadForm() {
   els.f_linkedinUrl.value = "";
   els.f_websiteUrl.value = "";
   els.f_location.value = "";
+  els.f_outreachStage.value = getStagesList()[0] || "Not Started";
+  els.f_nextFollowUpDate.value = "";
+  updateLeadFollowUpBadge();
   els.f_about.value = "";
   els.f_note.value = "";
   for (const k of EXTRA_FIELD_KEYS) {
@@ -289,8 +404,11 @@ function applyExtractedToForm(data) {
   els.f_linkedinUrl.value = data.linkedinUrl || "";
   els.f_websiteUrl.value = data.websiteUrl || "";
   els.f_location.value = data.location || "";
+  els.f_outreachStage.value = data.outreachStage || getStagesList()[0] || "Not Started";
+  els.f_nextFollowUpDate.value = data.nextFollowUpDate || "";
+  updateLeadFollowUpBadge();
   els.f_about.value = data.about || "";
-  els.f_note.value = "";
+  els.f_note.value = data.note || "";
   for (const k of EXTRA_FIELD_KEYS) {
     const el = document.getElementById(`f_${k}`);
     if (el) el.value = data[k] || "";
@@ -339,6 +457,8 @@ function getCurrentLeadSnapshot() {
     linkedinUrl: els.f_linkedinUrl.value.trim(),
     websiteUrl: els.f_websiteUrl.value.trim(),
     location: els.f_location.value.trim(),
+    outreachStage: els.f_outreachStage.value || "Not Started",
+    nextFollowUpDate: els.f_nextFollowUpDate.value.trim(),
     about: els.f_about.value.trim(),
     note: els.f_note.value.trim()
   };
@@ -439,7 +559,12 @@ function renderCustomFieldsForCrossCheck() {
       inputEl.placeholder = `Value for ${field.name}`;
     } else {
       inputEl = document.createElement("input");
-      inputEl.type = field.type === "number" || field.type === "currency" ? "number" : "text";
+      inputEl.type =
+        field.type === "number" || field.type === "currency"
+          ? "number"
+          : field.type === "date"
+            ? "date"
+            : "text";
       inputEl.value = initialVal || "";
       inputEl.placeholder = `Value for ${field.name}`;
     }
@@ -454,10 +579,16 @@ function renderCustomFieldsForCrossCheck() {
 
 function syncCustomFieldsFromLead() {
   const lead = getCurrentLeadSnapshot();
-  for (const { el, mappedSource } of customFieldInputs.values()) {
+  for (const { schema, el, mappedSource } of customFieldInputs.values()) {
     if (!mappedSource) continue;
     if (el.type === "checkbox") {
       el.checked = Boolean(lead[mappedSource]);
+    } else if (schema.type === "drop_down") {
+      const val = String(lead[mappedSource] || "").toLowerCase();
+      const matchedOpt = (schema.type_config?.options || []).find(
+        (o) => o.id === lead[mappedSource] || o.name?.toLowerCase() === val
+      );
+      el.value = matchedOpt ? matchedOpt.id : "";
     } else {
       el.value = lead[mappedSource] || "";
     }
@@ -474,10 +605,30 @@ function syncCustomFieldsFromLead() {
   els.f_linkedinUrl,
   els.f_websiteUrl,
   els.f_location,
+  els.f_outreachStage,
+  els.f_nextFollowUpDate,
   els.f_about,
   els.f_note
 ].forEach((input) => {
   input.addEventListener("input", syncCustomFieldsFromLead);
+  input.addEventListener("change", syncCustomFieldsFromLead);
+});
+
+els.f_nextFollowUpDate.addEventListener("change", updateLeadFollowUpBadge);
+
+document.querySelectorAll(".preset-chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const val = btn.dataset.days;
+    els.f_nextFollowUpDate.value = val === "clear" ? "" : addDaysToIsoDate(Number(val));
+    updateLeadFollowUpBadge();
+    syncCustomFieldsFromLead();
+  });
+});
+
+els.saveAsNewBtn.addEventListener("click", () => {
+  matchedLocalLeadId = null;
+  els.matchedLeadBanner.classList.add("hidden");
+  updateSubmitButtonLabel();
 });
 
 // --- Duplicate Check (Local + ClickUp) ---
@@ -505,6 +656,8 @@ function findLocalDuplicates(data) {
     }
     if (reasons.length > 0) {
       matches.push({
+        id: item.id,
+        record: item,
         name: item.fullName,
         url: item.clickupUrl || "",
         sourceLabel: item.syncedToClickUp ? "ClickUp + Local" : "Saved Locally",
@@ -515,14 +668,29 @@ function findLocalDuplicates(data) {
   return matches;
 }
 
+function showMatchedLeadBanner(record) {
+  if (!record) return;
+  matchedLocalLeadId = record.id;
+  const stage = record.outreachStage || "Not Started";
+  const fu = getFollowUpStatus(record.nextFollowUpDate);
+  const fuText = fu.state === "none" ? "No follow-up" : `${fu.label} (${record.nextFollowUpDate})`;
+  els.matchedLeadDetails.textContent = `Stage: ${stage} • Follow-up: ${fuText}`;
+  els.matchedLeadBanner.classList.remove("hidden");
+  updateSubmitButtonLabel();
+}
+
 async function checkForDuplicates(data) {
   const lines = [];
   const localMatches = findLocalDuplicates(data);
-  for (const m of localMatches.slice(0, 2)) {
-    const linkPart = m.url
-      ? `<a href="${escapeHtml(m.url)}" target="_blank">${escapeHtml(m.name)}</a>`
-      : `<strong>${escapeHtml(m.name)}</strong>`;
-    lines.push(`<div>• [${escapeHtml(m.sourceLabel)}] ${linkPart} (${escapeHtml(m.reasons.join(", "))})</div>`);
+  if (localMatches.length > 0) {
+    const rec = localMatches[0].record;
+    // Pre-fill CRM stage, follow-up date, and saved note when revisiting an existing lead
+    if (rec.outreachStage) els.f_outreachStage.value = rec.outreachStage;
+    if (rec.nextFollowUpDate) els.f_nextFollowUpDate.value = rec.nextFollowUpDate;
+    if (!els.f_note.value.trim() && rec.note) els.f_note.value = rec.note;
+    updateLeadFollowUpBadge();
+    syncCustomFieldsFromLead();
+    showMatchedLeadBanner(rec);
   }
 
   if (isClickUpMode() && settings.clickupToken?.trim() && settings.clickupListId?.trim()) {
@@ -607,20 +775,35 @@ els.leadForm.addEventListener("submit", async (e) => {
     return;
   }
 
-  // Mode 1: Store Locally in Browser Storage
+  // Updating an existing local CRM lead directly (when in Local mode or already synced to ClickUp)
+  const existingMatch = matchedLocalLeadId
+    ? (settings.localLeads || []).find((l) => l.id === matchedLocalLeadId)
+    : null;
+
   if (!isClickUpMode()) {
     els.submitBtn.disabled = true;
-    els.submitBtn.textContent = "Saving...";
+    els.submitBtn.textContent = existingMatch ? "Updating..." : "Saving...";
     try {
-      const { localLeads } = await saveLocalLead({
-        ...lead,
-        syncedToClickUp: false
-      });
+      let localLeads;
+      let savedRecord;
+      if (existingMatch) {
+        localLeads = await updateLocalLead(existingMatch.id, lead);
+        savedRecord = localLeads.find((l) => l.id === existingMatch.id);
+      } else {
+        const res = await saveLocalLead({
+          ...lead,
+          syncedToClickUp: false
+        });
+        localLeads = res.localLeads;
+        savedRecord = res.record;
+      }
       settings.localLeads = localLeads;
+      if (savedRecord) showMatchedLeadBanner(savedRecord);
+      renderCrmView();
       renderRecentLeads();
       showStatus(
         els.submitStatus,
-        `Saved locally (${localLeads.length} total)! <a href="#" id="inlineOpenCsvLink">Open CSV Table ↗</a>`,
+        `${existingMatch ? "Updated in CRM" : "Saved locally"} (${localLeads.length} total)! <a href="#" id="inlineOpenCsvLink">Open Mini CRM ↗</a>`,
         "success"
       );
       document.getElementById("inlineOpenCsvLink")?.addEventListener("click", (ev) => {
@@ -631,7 +814,32 @@ els.leadForm.addEventListener("submit", async (e) => {
       showStatus(els.submitStatus, err.message || "Failed to save lead locally.", "error");
     } finally {
       els.submitBtn.disabled = false;
-      els.submitBtn.textContent = "Save";
+      updateSubmitButtonLabel();
+    }
+    return;
+  }
+
+  // ClickUp mode: if matched lead is already synced to ClickUp, update local CRM tracking cleanly
+  if (existingMatch?.syncedToClickUp) {
+    els.submitBtn.disabled = true;
+    els.submitBtn.textContent = "Updating...";
+    try {
+      const localLeads = await updateLocalLead(existingMatch.id, lead);
+      settings.localLeads = localLeads;
+      const updatedRec = localLeads.find((l) => l.id === existingMatch.id);
+      if (updatedRec) showMatchedLeadBanner(updatedRec);
+      renderCrmView();
+      renderRecentLeads();
+      showStatus(
+        els.submitStatus,
+        `Updated local CRM record! <a href="${escapeHtml(existingMatch.clickupUrl || "#")}" target="_blank">Open ClickUp Task ↗</a>`,
+        "success"
+      );
+    } catch (err) {
+      showStatus(els.submitStatus, err.message || "Failed to update local CRM record.", "error");
+    } finally {
+      els.submitBtn.disabled = false;
+      updateSubmitButtonLabel();
     }
     return;
   }
@@ -654,14 +862,27 @@ els.leadForm.addEventListener("submit", async (e) => {
     const { createdTask, commentPosted } = await pushLeadToClickUp(lead, customFieldsPayload);
     const commentNote = commentPosted ? " + Note posted as task comment" : "";
 
-    if (settings.alsoSaveLocalOnSync !== false) {
-      const { localLeads } = await saveLocalLead({
+    if (existingMatch) {
+      settings.localLeads = await updateLocalLead(existingMatch.id, {
+        ...lead,
+        syncedToClickUp: true,
+        clickupTaskId: createdTask.id,
+        clickupUrl: createdTask.url
+      });
+      const updatedRec = settings.localLeads.find((l) => l.id === existingMatch.id);
+      if (updatedRec) showMatchedLeadBanner(updatedRec);
+      renderCrmView();
+      renderRecentLeads();
+    } else if (settings.alsoSaveLocalOnSync !== false) {
+      const { record, localLeads } = await saveLocalLead({
         ...lead,
         syncedToClickUp: true,
         clickupTaskId: createdTask.id,
         clickupUrl: createdTask.url
       });
       settings.localLeads = localLeads;
+      showMatchedLeadBanner(record);
+      renderCrmView();
       renderRecentLeads();
     }
 
@@ -676,7 +897,7 @@ els.leadForm.addEventListener("submit", async (e) => {
     showStatus(els.submitStatus, err.message || "Failed to create ClickUp task.", "error");
   } finally {
     els.submitBtn.disabled = false;
-    els.submitBtn.textContent = "Save to ClickUp";
+    updateSubmitButtonLabel();
   }
 });
 
@@ -842,6 +1063,259 @@ els.insertLinkedInBtn.addEventListener("click", async () => {
   }
 });
 
+// --- Mini CRM & Follow-Ups Tab ---
+function loadLeadIntoEditor(item, targetTab = "lead") {
+  currentExtracted = {
+    sourceType: item.sourceType || "Web Page",
+    firstName: item.firstName || "",
+    lastName: item.lastName || "",
+    emails: item.email ? [item.email] : []
+  };
+  applyExtractedToForm(item);
+  showMatchedLeadBanner(item);
+  switchToTab(targetTab);
+}
+
+els.crmFilterPills.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-crm-filter]");
+  if (!btn) return;
+  crmFilter = btn.dataset.crmFilter;
+  els.crmFilterPills.querySelectorAll(".crm-pill").forEach((p) => {
+    p.classList.toggle("active", p === btn);
+  });
+  renderCrmView();
+});
+
+els.crmSearchInput.addEventListener("input", renderCrmView);
+els.crmStageFilter.addEventListener("change", renderCrmView);
+
+function sortLeadsByUrgency(a, b) {
+  const fa = getFollowUpStatus(a.nextFollowUpDate);
+  const fb = getFollowUpStatus(b.nextFollowUpDate);
+  const rank = { overdue: 0, today: 1, upcoming: 2, none: 3 };
+  if (rank[fa.state] !== rank[fb.state]) return rank[fa.state] - rank[fb.state];
+  if (fa.diffDays !== null && fb.diffDays !== null && fa.diffDays !== fb.diffDays) {
+    return fa.diffDays - fb.diffDays;
+  }
+  return new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0);
+}
+
+function renderCrmView() {
+  const list = settings?.localLeads || [];
+  const stages = getStagesList();
+
+  let overdueCount = 0;
+  let todayCount = 0;
+  let upcomingCount = 0;
+
+  for (const item of list) {
+    const st = getFollowUpStatus(item.nextFollowUpDate).state;
+    if (st === "overdue") overdueCount++;
+    else if (st === "today") todayCount++;
+    else if (st === "upcoming") upcomingCount++;
+  }
+
+  const actionableCount = overdueCount + todayCount;
+  els.crmCountActionable.textContent = String(actionableCount);
+  els.crmCountOverdue.textContent = String(overdueCount);
+  els.crmCountToday.textContent = String(todayCount);
+  els.crmCountUpcoming.textContent = String(upcomingCount);
+  els.crmCountAll.textContent = String(list.length);
+
+  els.crmBadge.textContent = String(actionableCount);
+  els.crmBadge.classList.toggle("hidden", actionableCount === 0);
+
+  const q = els.crmSearchInput.value.trim().toLowerCase();
+  const stageFilter = els.crmStageFilter.value;
+
+  const filtered = list
+    .filter((item) => {
+      const fuState = getFollowUpStatus(item.nextFollowUpDate).state;
+      if (crmFilter === "actionable" && fuState !== "overdue" && fuState !== "today") return false;
+      if (crmFilter === "overdue" && fuState !== "overdue") return false;
+      if (crmFilter === "today" && fuState !== "today") return false;
+      if (crmFilter === "upcoming" && fuState !== "upcoming") return false;
+
+      const itemStage = item.outreachStage || "Not Started";
+      if (stageFilter !== "all" && itemStage !== stageFilter) return false;
+
+      if (q) {
+        const hay = [item.fullName, item.company, item.title, item.email, item.note, itemStage]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .sort(sortLeadsByUrgency);
+
+  els.crmList.innerHTML = "";
+  if (filtered.length === 0) {
+    const emptyMsg =
+      list.length === 0
+        ? "No saved leads yet. Scan a LinkedIn profile and click Save."
+        : crmFilter === "actionable"
+          ? "You're all caught up! No overdue or due-today follow-ups."
+          : "No leads match this filter.";
+    els.crmList.innerHTML = `<div class="card muted-xs">${emptyMsg}</div>`;
+    return;
+  }
+
+  for (const item of filtered) {
+    const fu = getFollowUpStatus(item.nextFollowUpDate);
+    const stage = item.outreachStage || "Not Started";
+
+    const card = document.createElement("div");
+    card.className = `recent-item crm-card ${fu.state === "overdue" || fu.state === "today" ? fu.state : ""}`;
+
+    const topRow = document.createElement("div");
+    topRow.className = "card-label-row";
+
+    const titleWrap = document.createElement("div");
+    titleWrap.style.display = "flex";
+    titleWrap.style.alignItems = "center";
+    titleWrap.style.gap = "6px";
+    titleWrap.style.minWidth = "0";
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "recent-title";
+    titleEl.textContent = item.fullName || item.name || "Unnamed Lead";
+    titleWrap.appendChild(titleEl);
+
+    if (item.linkedinUrl) {
+      const liLink = document.createElement("a");
+      liLink.href = item.linkedinUrl;
+      liLink.target = "_blank";
+      liLink.className = "link-btn";
+      liLink.textContent = "in ↗";
+      liLink.title = "Open LinkedIn profile";
+      titleWrap.appendChild(liLink);
+    }
+
+    const fuPill = document.createElement("span");
+    fuPill.className = `followup-pill ${fu.state}`;
+    fuPill.textContent = fu.label;
+
+    topRow.append(titleWrap, fuPill);
+    card.appendChild(topRow);
+
+    const meta = [item.title, item.company].filter(Boolean).join(" • ");
+    if (meta) {
+      const metaEl = document.createElement("div");
+      metaEl.className = "recent-meta";
+      metaEl.textContent = meta;
+      card.appendChild(metaEl);
+    }
+
+    // Inline Stage + Follow-Up Date controls
+    const controls = document.createElement("div");
+    controls.className = "crm-card-controls";
+
+    const stageSel = document.createElement("select");
+    const stageOptions = stages.includes(stage) ? stages : [stage, ...stages];
+    for (const st of stageOptions) {
+      const opt = document.createElement("option");
+      opt.value = st;
+      opt.textContent = st;
+      if (st === stage) opt.selected = true;
+      stageSel.appendChild(opt);
+    }
+    stageSel.title = "Outreach Stage";
+    stageSel.addEventListener("change", async () => {
+      settings.localLeads = await updateLocalLead(item.id, { outreachStage: stageSel.value });
+      renderCrmView();
+      renderRecentLeads();
+    });
+
+    const dateInput = document.createElement("input");
+    dateInput.type = "date";
+    dateInput.value = item.nextFollowUpDate || "";
+    dateInput.title = "Next Follow-Up Date";
+    dateInput.addEventListener("change", async () => {
+      settings.localLeads = await updateLocalLead(item.id, {
+        nextFollowUpDate: dateInput.value
+      });
+      renderCrmView();
+      renderRecentLeads();
+    });
+
+    controls.append(stageSel, dateInput);
+    card.appendChild(controls);
+
+    if (item.note) {
+      const noteEl = document.createElement("div");
+      noteEl.className = "recent-note";
+      noteEl.textContent = item.note;
+      card.appendChild(noteEl);
+    }
+
+    // Quick follow-up + Draft/Load actions
+    const footer = document.createElement("div");
+    footer.className = "crm-quick-actions";
+
+    const quickBtns = document.createElement("div");
+    quickBtns.className = "crm-quick-btns";
+
+    [
+      { label: "+3d", days: 3 },
+      { label: "+7d", days: 7 }
+    ].forEach(({ label, days }) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "preset-chip";
+      b.textContent = label;
+      b.title = `Snooze follow-up by ${days} days`;
+      b.addEventListener("click", async () => {
+        const nextDate = addDaysToIsoDate(days);
+        settings.localLeads = await updateLocalLead(item.id, { nextFollowUpDate: nextDate });
+        renderCrmView();
+        renderRecentLeads();
+      });
+      quickBtns.appendChild(b);
+    });
+
+    if (item.nextFollowUpDate) {
+      const doneBtn = document.createElement("button");
+      doneBtn.type = "button";
+      doneBtn.className = "preset-chip";
+      doneBtn.textContent = "✓ Done";
+      doneBtn.title = "Clear follow-up date";
+      doneBtn.addEventListener("click", async () => {
+        settings.localLeads = await updateLocalLead(item.id, {
+          nextFollowUpDate: "",
+          lastContactedAt: new Date().toISOString()
+        });
+        renderCrmView();
+        renderRecentLeads();
+      });
+      quickBtns.appendChild(doneBtn);
+    }
+
+    const cardLinks = document.createElement("div");
+    cardLinks.className = "crm-quick-btns";
+    cardLinks.style.gap = "8px";
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "link-btn";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => loadLeadIntoEditor(item, "lead"));
+
+    const draftBtn = document.createElement("button");
+    draftBtn.type = "button";
+    draftBtn.className = "link-btn";
+    draftBtn.textContent = "Draft ✉";
+    draftBtn.addEventListener("click", () => loadLeadIntoEditor(item, "draft"));
+
+    cardLinks.append(editBtn, draftBtn);
+    footer.append(quickBtns, cardLinks);
+    card.appendChild(footer);
+
+    els.crmList.appendChild(card);
+  }
+}
+
 // --- Saved Leads & CSV Export Tab ---
 function renderRecentLeads() {
   const list = settings.localLeads || [];
@@ -850,7 +1324,7 @@ function renderRecentLeads() {
   els.recentList.innerHTML = "";
 
   if (list.length === 0) {
-    els.recentList.innerHTML = `<div class="muted-xs">No saved leads yet. Use <strong>Save Locally</strong> or <strong>Submit to ClickUp</strong> on any page.</div>`;
+    els.recentList.innerHTML = `<div class="muted-xs">No saved leads yet. Use <strong>Save</strong> or <strong>Save to ClickUp</strong> on any page.</div>`;
     return;
   }
 
@@ -861,6 +1335,9 @@ function renderRecentLeads() {
     card.className = "recent-item";
     const when = new Date(item.createdAt).toLocaleString();
     const meta = [item.title, item.company, item.email, item.sourceType].filter(Boolean).join(" • ");
+    const stage = item.outreachStage || "Not Started";
+    const stageTone = getStageTone(stage);
+    const fu = getFollowUpStatus(item.nextFollowUpDate);
 
     card.innerHTML = `
       <div class="card-label-row">
@@ -868,6 +1345,10 @@ function renderRecentLeads() {
         <span class="status-pill ${item.syncedToClickUp ? "synced" : "local"}">
           ${item.syncedToClickUp ? "ClickUp Synced" : "Local Only"}
         </span>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:5px;">
+        <span class="stage-pill ${stageTone}">${escapeHtml(stage)}</span>
+        ${fu.state !== "none" ? `<span class="followup-pill ${fu.state}">${escapeHtml(fu.label)}</span>` : ""}
       </div>
       ${meta ? `<div class="recent-meta">${escapeHtml(meta)}</div>` : ""}
       <div class="recent-meta">${escapeHtml(when)}</div>
@@ -881,6 +1362,13 @@ function renderRecentLeads() {
     leftActions.style.display = "flex";
     leftActions.style.gap = "10px";
     leftActions.style.alignItems = "center";
+
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.className = "link-btn";
+    loadBtn.textContent = "Edit / Stage";
+    loadBtn.addEventListener("click", () => loadLeadIntoEditor(item, "lead"));
+    leftActions.appendChild(loadBtn);
 
     if (item.syncedToClickUp && item.clickupUrl) {
       const link = document.createElement("a");
@@ -926,6 +1414,12 @@ function renderRecentLeads() {
     delBtn.textContent = "Delete";
     delBtn.addEventListener("click", async () => {
       settings.localLeads = await deleteLocalLead(item.id);
+      if (matchedLocalLeadId === item.id) {
+        matchedLocalLeadId = null;
+        els.matchedLeadBanner.classList.add("hidden");
+        updateSubmitButtonLabel();
+      }
+      renderCrmView();
       renderRecentLeads();
     });
 
@@ -950,6 +1444,10 @@ els.clearRecentBtn.addEventListener("click", async () => {
     return;
   }
   settings.localLeads = await clearLocalLeads();
+  matchedLocalLeadId = null;
+  els.matchedLeadBanner.classList.add("hidden");
+  updateSubmitButtonLabel();
+  renderCrmView();
   renderRecentLeads();
   showStatus(els.savedStatus, "Cleared all locally saved leads.", "info");
 });

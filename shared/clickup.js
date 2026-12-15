@@ -226,6 +226,8 @@ export async function addTaskComment(token, taskId, commentText) {
 export function buildMarkdownDescription(lead) {
   const lines = [];
   if (lead.sourceType) lines.push(`**Source:** ${lead.sourceType}`);
+  if (lead.outreachStage) lines.push(`**Outreach Stage:** ${lead.outreachStage}`);
+  if (lead.nextFollowUpDate) lines.push(`**Next Follow-Up:** ${lead.nextFollowUpDate}`);
   if (lead.title) lines.push(`**Role / Headline:** ${lead.title}`);
   if (lead.company) lines.push(`**Company / Site:** ${lead.company}`);
   if (lead.education) lines.push(`**Education:** ${lead.education}`);

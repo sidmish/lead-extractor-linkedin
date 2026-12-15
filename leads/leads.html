@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LeadBridge — Saved Leads &amp; CSV Viewer</title>
+  <title>LeadBridge — Mini CRM &amp; Saved Leads</title>
   <link rel="stylesheet" href="leads.css" />
 </head>
 <body>
@@ -12,16 +12,45 @@
       <div class="brand">
         <img src="../icons/icon48.png" alt="LeadBridge" />
         <div>
-          <h1>Saved Leads &amp; CSV Viewer</h1>
+          <h1>Mini CRM &amp; Saved Leads</h1>
           <p id="summaryText">0 leads stored in browser</p>
         </div>
       </div>
       <div class="header-actions">
+        <div class="view-switch" role="group" aria-label="View mode">
+          <button id="viewTableBtn" type="button" class="view-btn active">📋 Table</button>
+          <button id="viewBoardBtn" type="button" class="view-btn">🗂 Pipeline</button>
+        </div>
+        <button id="addLeadBtn" type="button" class="btn btn-secondary">+ Add Lead</button>
         <button id="openSettingsBtn" class="btn btn-secondary">⚙ Settings</button>
         <button id="copyCsvBtn" class="btn btn-secondary">📋 Copy CSV</button>
         <button id="downloadCsvBtn" class="btn btn-primary">⬇ Download CSV</button>
       </div>
     </header>
+
+    <!-- Mini CRM KPI Strip -->
+    <section class="kpi-grid" aria-label="Outreach Summary">
+      <button type="button" class="kpi-card overdue" data-kpi-filter="overdue">
+        <span class="kpi-label">Overdue Follow-Ups</span>
+        <strong id="kpiOverdue" class="kpi-value">0</strong>
+      </button>
+      <button type="button" class="kpi-card today" data-kpi-filter="today">
+        <span class="kpi-label">Due Today</span>
+        <strong id="kpiToday" class="kpi-value">0</strong>
+      </button>
+      <button type="button" class="kpi-card upcoming" data-kpi-filter="upcoming">
+        <span class="kpi-label">Upcoming</span>
+        <strong id="kpiUpcoming" class="kpi-value">0</strong>
+      </button>
+      <button type="button" class="kpi-card active" data-kpi-filter="active">
+        <span class="kpi-label">Active Outreach</span>
+        <strong id="kpiActive" class="kpi-value">0</strong>
+      </button>
+      <button type="button" class="kpi-card total" data-kpi-filter="all">
+        <span class="kpi-label">Total Leads</span>
+        <strong id="kpiTotal" class="kpi-value">0</strong>
+      </button>
+    </section>
 
     <div id="statusBanner" class="status-box hidden"></div>
 
@@ -29,16 +58,27 @@
       <input
         id="searchInput"
         type="search"
-        placeholder="Search by name, email, company, title, or note..."
+        placeholder="Search by name, email, company, stage, or note..."
         class="search-input"
       />
+      <select id="followUpFilter">
+        <option value="all">All Follow-Ups</option>
+        <option value="actionable">Due &amp; Overdue</option>
+        <option value="overdue">Overdue Only</option>
+        <option value="today">Due Today</option>
+        <option value="upcoming">Upcoming</option>
+        <option value="none">No Follow-Up Set</option>
+      </select>
+      <select id="stageFilter">
+        <option value="all">All Stages</option>
+      </select>
       <select id="sourceFilter">
         <option value="all">All Sources</option>
         <option value="linkedin">LinkedIn</option>
         <option value="web">Web Page</option>
       </select>
       <select id="syncFilter">
-        <option value="all">All Statuses</option>
+        <option value="all">All Sync Statuses</option>
         <option value="local">Local Only</option>
         <option value="synced">ClickUp Synced</option>
       </select>
@@ -55,13 +95,16 @@
       </div>
     </div>
 
-    <div class="table-card card">
+    <div id="tableView" class="table-card card">
       <div class="table-wrap">
         <table id="leadsTable">
           <thead>
             <tr>
               <th class="col-check"><input id="selectAllCheckbox" type="checkbox" /></th>
               <th>Name</th>
+              <th>Outreach Stage</th>
+              <th>Next Follow-Up</th>
+              <th>Last Touch</th>
               <th>Email</th>
               <th>All Emails</th>
               <th>Company</th>
@@ -83,7 +126,7 @@
               <th>Member ID</th>
               <th>Custom Note</th>
               <th>About</th>
-              <th>Status</th>
+              <th>Sync Status</th>
               <th>Saved At</th>
               <th>Actions</th>
             </tr>
@@ -92,16 +135,19 @@
         </table>
       </div>
       <div id="emptyState" class="empty-state hidden">
-        No matching leads found. Scan any LinkedIn profile or webpage in the LeadBridge side panel and click <strong>Save</strong>.
+        No matching leads found. Scan any LinkedIn profile or webpage in the LeadBridge side panel and click <strong>Save</strong>, or click <strong>+ Add Lead</strong>.
       </div>
     </div>
+
+    <!-- Pipeline (Kanban) View -->
+    <div id="boardView" class="board-wrap hidden"></div>
   </div>
 
-  <!-- Quick Edit Lead Modal -->
+  <!-- Add / Edit Lead Modal -->
   <dialog id="editDialog" class="modal">
     <form id="editForm" method="dialog" class="modal-form">
       <div class="modal-header">
-        <h2>Edit Saved Lead</h2>
+        <h2 id="modalTitle">Edit Saved Lead</h2>
         <button type="button" id="closeModalBtn" class="btn-close">×</button>
       </div>
       <div class="modal-grid">
@@ -112,6 +158,19 @@
         <label class="field">
           <span>Email</span>
           <input id="e_email" type="email" />
+        </label>
+        <label class="field">
+          <span>Outreach Stage</span>
+          <select id="e_outreachStage"></select>
+        </label>
+        <label class="field">
+          <span>Next Follow-Up Date</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <input id="e_nextFollowUpDate" type="date" style="flex:1;" />
+            <button type="button" class="preset-chip modal-preset" data-days="3">+3d</button>
+            <button type="button" class="preset-chip modal-preset" data-days="7">+7d</button>
+            <button type="button" class="preset-chip modal-preset" data-days="clear">Clear</button>
+          </div>
         </label>
         <label class="field">
           <span>Company</span>
@@ -144,7 +203,7 @@
       </label>
       <div class="modal-footer">
         <button type="button" id="cancelModalBtn" class="btn btn-secondary">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save Changes</button>
+        <button type="submit" id="saveModalBtn" class="btn btn-primary">Save Changes</button>
       </div>
     </form>
   </dialog>

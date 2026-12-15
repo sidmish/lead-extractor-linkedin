@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "LeadBridge — LinkedIn & Web Lead Extractor for ClickUp",
-  "version": "1.0.0",
-  "description": "Extract LinkedIn profiles or webpage emails, draft outreach with templates or Chrome Built-in AI, cross-check fields, and sync directly to ClickUp.",
+  "version": "1.1.0",
+  "description": "Extract LinkedIn profiles, feed posts & webpage leads, track outreach stages & follow-ups in a Mini CRM, draft AI outreach, export CSV or sync to ClickUp.",
   "permissions": [
     "sidePanel",
     "activeTab",
@@ -30,6 +30,14 @@
     "service_worker": "background/service_worker.js",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": ["https://www.linkedin.com/*"],
+      "js": ["content/linkedin_quick_add.js"],
+      "css": ["content/linkedin_quick_add.css"],
+      "run_at": "document_idle"
+    }
+  ],
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
